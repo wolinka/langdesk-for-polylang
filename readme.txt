@@ -1,30 +1,31 @@
 === LangDesk: Translation Roles for Polylang ===
 Contributors:      wolinka
 Tags:              polylang, multilingual, translation, user roles, capabilities
-Requires at least: 6.0
-Tested up to:      7.0
+Requires at least: 6.8
+Tested up to:      7.2
 Requires PHP:      7.4
-Stable tag:        1.0.1
+Stable tag:        1.1.0
 License:           GPLv2 or later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 
-Assign languages to editors so each translator works only in their own language, with a clean per-language view. Built for Polylang.
+Give each editor one language so every translator works only in their own language, with a clean per-language view. Built for Polylang.
 
 == Description ==
 
 LangDesk turns a multilingual Polylang site into a tidy workspace for translation
-teams. Assign one or more languages to a user and they can only edit content in
-those languages, while still being able to read the source language to translate
-from it.
+teams. Assign a language to a user and they can only edit content in that
+language, while still being able to read the source language to translate from it.
+One translator, one language: that is what keeps a multilingual team tidy.
 
-* **Per-language editing.** A translator can edit only the languages assigned to
+* **Per-language editing.** A translator can edit only the language assigned to
   them. Other languages stay readable but cannot be changed (fail-closed: enforced
   at the capability level, so it also covers the block editor / REST API, quick
   edit, bulk edit and page builders).
 * **A clean working view.** A restricted translator's post lists default to their
   own language, so their content is always front and centre, instead of the
-  all-languages mix. A "To translate into X" view filters to the source-language
-  posts, where Polylang's own "+" creates the translation.
+  all-languages mix. A "To translate into X" view lists every post, in any
+  language, that has no translation in their language yet (with a count), where
+  Polylang's own "+" creates the translation. This view needs Polylang 3.9 or newer.
 * **Composes with your roles.** LangDesk only restricts by language. Whether a
   user can publish or only submit for review still follows their WordPress role.
   Site managers (manage_options) are never restricted.
@@ -35,7 +36,7 @@ Requires the free [Polylang](https://wordpress.org/plugins/polylang/) plugin.
 
 1. Install and activate Polylang, and configure your languages.
 2. Install LangDesk: Plugins > Add New > Upload, then activate.
-3. Edit a user's profile and choose their allowed languages under "LangDesk:
+3. Edit a user's profile and choose their working language under "LangDesk:
    Translation Languages".
 
 Give translators a non-administrator role such as Editor, Author or Contributor.
@@ -47,18 +48,24 @@ language.
 
 = Does it work with the free Polylang or only Polylang Pro? =
 
-It works with both the free Polylang and Polylang Pro.
+It works with both. With the free Polylang, LangDesk is all you need: no role
+editor plugin and no capabilities to type by hand, just tick the languages on the
+user's profile.
+
+Polylang Pro 3.8+ has its own per-language capabilities. You do not need to set
+those up to use LangDesk. If a user is restricted by both, both restrictions apply
+(the stricter one wins), and LangDesk shows a note on that user's profile.
 
 = What happens to a user with no language assigned? =
 
-Nothing changes for them. A user is restricted only once at least one language is
+Nothing changes for them. A user is restricted only once a language is
 assigned. Site managers (manage_options) are never restricted.
 
 = Can a translator still see the source content to translate from it? =
 
 Yes. Reading is never blocked; only writing other languages is. A "To translate
-into X" view lists the source-language posts, where Polylang's own "+" creates the
-translation.
+into X" view lists the posts that still have no translation in the translator's
+language, where Polylang's own "+" creates the translation.
 
 = My translator can still edit every language. Why? =
 
@@ -68,11 +75,36 @@ translator a role such as Editor, Author or Contributor instead of Administrator
 
 == Screenshots ==
 
-1. Assigning allowed languages on a user's profile.
+1. Assigning a working language on a user's profile.
 2. A translator's post list, filtered to their own language, with the "To translate into X" view.
-3. The "All in {source}" reference view, listing every source-language post to translate from.
 
 == Changelog ==
+
+= 1.1.0 =
+* Tested with WordPress 7.2 and Polylang 3.9. Now requires WordPress 6.8 or newer.
+* Polylang is declared as a required plugin, so WordPress asks for it before
+  LangDesk can be activated.
+* New: a note on the user profile when Polylang Pro also restricts that user by
+  language (both restrictions apply).
+* Changed: each translator is now assigned a single working language (a choice
+  instead of checkboxes). Users who already have several languages keep working as
+  before until you edit their assignment.
+* Fix: a translator's post list could come out empty when Polylang's own language
+  filter was set to a different language.
+* Security hardening (Polylang 3.8+): Polylang itself now refuses languages a
+  translator does not own. The "+" link to start a translation and the language
+  choices are only offered for the translator's own language, and a post, category
+  or media item can no longer be switched to another language.
+* Security: pages in another language are now protected on every path (some checks
+  for pages were not covered before).
+* Security: anything a translator creates, by any route (editor, REST API, quick
+  draft, media upload), is created in their own language.
+* Improved: the "To translate into X" view now lists posts written in any language
+  (not only the default one), shows a count, is available to every translator and
+  runs as a single query. It needs Polylang 3.9 or newer.
+* Removed the "All in {source}" view: Polylang's own language views in the post
+  list now cover it.
+* Tidied the plugin description and removed unused code.
 
 = 1.0.1 =
 * Documentation only: clarified that the plugin works with both the free Polylang
@@ -83,6 +115,9 @@ translator a role such as Editor, Author or Contributor instead of Administrator
   to-translate queue.
 
 == Upgrade Notice ==
+
+= 1.1.0 =
+Each translator now has a single language, with a new "To translate" view and stricter language enforcement. Compatible with WordPress 7.2 and Polylang 3.9; requires WordPress 6.8 or newer.
 
 = 1.0.1 =
 Documentation update only; no functional changes.

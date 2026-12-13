@@ -15,7 +15,7 @@ to a language a translator does not own.
 
 ## Features
 
-- **Per-language editing.** A user can edit only the languages assigned to them.
+- **Per-language editing.** A user can edit only the one language assigned to them.
   Other languages stay readable but cannot be changed.
 - **Enforced at the capability level.** The restriction runs through
   `map_meta_cap`, so it also covers the block editor / REST API, quick edit, bulk
@@ -23,9 +23,9 @@ to a language a translator does not own.
 - **Fail-closed.** If a post's language cannot be determined, editing is denied
   rather than allowed. An access-control leak is worse than none.
 - **A clean working view.** A restricted translator's post lists default to their
-  own language. A "To translate into X" view lists the source posts still missing
-  that translation, and an "All in {source}" view shows the full source list to
-  translate from.
+  own language. A "To translate into X" view lists every post, in any language, still
+  missing that translation (needs Polylang 3.9+). The full source list is one click away through Polylang's own
+  language views.
 - **Composes with your roles.** LangDesk only restricts by language. Whether a
   user can publish or only submit for review still follows their WordPress role.
   Site managers (administrators) are never restricted.
@@ -34,7 +34,7 @@ to a language a translator does not own.
 
 ## Requirements
 
-- WordPress 6.0 or newer
+- WordPress 6.8 or newer
 - PHP 7.4 or newer
 - [Polylang](https://wordpress.org/plugins/polylang/) (free), installed and
   active, with your languages configured
@@ -43,7 +43,7 @@ to a language a translator does not own.
 
 1. Install and activate Polylang, and configure your languages.
 2. Install LangDesk and activate it.
-3. Edit a user's profile and choose their allowed languages under **LangDesk:
+3. Edit a user's profile and choose their working language under **LangDesk:
    Translation Languages**.
 
 Give translators a non-administrator role such as Editor, Author or Contributor.
@@ -51,7 +51,7 @@ LangDesk never restricts users who can manage the whole site.
 
 ## How it works
 
-A user with no assigned language is unrestricted. Once at least one language is
+A user with no assigned language is unrestricted. Once a language is
 assigned (and the user is not a site manager) they become a restricted translator:
 
 - They can **read** any language, including the source, so they can translate
@@ -69,7 +69,10 @@ tracking.
 ## Frequently asked questions
 
 **Does it need Polylang Pro?**
-No. It works with both the free Polylang and Polylang Pro.
+No. It works with both the free Polylang and Polylang Pro. With the free Polylang,
+LangDesk is all you need: no role editor plugin, no capabilities to type by hand.
+If Polylang Pro's own per-language capabilities are also in use, both restrictions
+apply (the stricter one wins).
 
 **Can a translator still see the source content?**
 Yes. Reading is never blocked; only writing other languages is.

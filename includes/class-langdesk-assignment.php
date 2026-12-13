@@ -4,8 +4,10 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Assignment layer (data model): which language(s) a user may work in.
  *
- * Stored as a single user meta `langdesk_allowed_langs` holding an array of
- * Polylang language slugs. A user with no assigned languages is unrestricted
+ * One language per translator. Stored as a single user meta
+ * `langdesk_allowed_langs` holding an array of Polylang language slugs: new
+ * assignments always hold exactly one; arrays with several slugs can only come
+ * from versions before 1.1.0 and are still honoured until re-saved. A user with no assigned languages is unrestricted
  * (a normal editor outside the translation workflow). A user is "restricted"
  * only when they have at least one assigned language and are not a site manager.
  */
@@ -82,23 +84,52 @@ class LangDesk_Assignment {
 				<?php esc_html_e( 'This user can manage the whole site, so LangDesk does not restrict them by language. To enforce a language, give them a role such as Editor, Author or Contributor instead of Administrator.', 'langdesk-for-polylang' ); ?>
 			</p>
 		<?php endif; ?>
+		<?php
+		$pro_langs = LangDesk_Polylang::pro_language_caps( $user );
+		if ( ! empty( $pro_langs ) ) :
+			?>
+			<p class="description">
+				<?php
+				printf(
+					/* translators: %s is a comma-separated list of language names. */
+					esc_html__( 'Polylang Pro also restricts this user by language (allowed there: %s). Both restrictions apply, so the user can only edit a language that is allowed in both places.', 'langdesk-for-polylang' ),
+					esc_html( implode( ', ', array_map( [ 'LangDesk_Polylang', 'language_name' ], $pro_langs ) ) )
+				);
+				?>
+			</p>
+		<?php endif; ?>
+		<?php if ( count( $assigned ) > 1 ) : ?>
+			<p class="description">
+				<?php
+				printf(
+					/* translators: %s is a comma-separated list of language names. */
+					esc_html__( 'This user has several languages assigned from an earlier version (%s). They keep working as before until you choose a single language below and save.', 'langdesk-for-polylang' ),
+					esc_html( implode( ', ', array_map( [ 'LangDesk_Polylang', 'language_name' ], $assigned ) ) )
+				);
+				?>
+			</p>
+		<?php endif; ?>
 		<table class="form-table" role="presentation">
 			<tr>
-				<th><?php esc_html_e( 'Allowed languages', 'langdesk-for-polylang' ); ?></th>
+				<th><?php esc_html_e( 'Working language', 'langdesk-for-polylang' ); ?></th>
 				<td>
 					<fieldset>
+						<label style="display:block;margin-bottom:4px;">
+							<input type="radio" name="langdesk_language" value="" <?php checked( empty( $assigned ) ); ?> />
+							<?php esc_html_e( 'No restriction', 'langdesk-for-polylang' ); ?>
+						</label>
 						<?php foreach ( $languages as $slug ) : ?>
 							<label style="display:block;margin-bottom:4px;">
-								<input type="checkbox"
-									name="langdesk_allowed_langs[]"
+								<input type="radio"
+									name="langdesk_language"
 									value="<?php echo esc_attr( $slug ); ?>"
-									<?php checked( in_array( $slug, $assigned, true ) ); ?> />
+									<?php checked( [ $slug ] === $assigned ); ?> />
 								<?php echo esc_html( LangDesk_Polylang::language_name( $slug ) ); ?>
 								<code><?php echo esc_html( $slug ); ?></code>
 							</label>
 						<?php endforeach; ?>
 						<p class="description">
-							<?php esc_html_e( 'Leave empty for an unrestricted user. When at least one language is selected, this user can only edit content in those languages (site managers are never restricted).', 'langdesk-for-polylang' ); ?>
+							<?php esc_html_e( 'Choose the one language this user works in. They can then only edit content in that language (site managers are never restricted).', 'langdesk-for-polylang' ); ?>
 						</p>
 					</fieldset>
 				</td>
@@ -122,19 +153,26 @@ class LangDesk_Assignment {
 			return;
 		}
 
-		$valid = LangDesk_Polylang::languages();
-
-		// Sanitize at the point of access: each submitted slug through sanitize_key.
-		$submitted = [];
-		if ( isset( $_POST['langdesk_allowed_langs'] ) && is_array( $_POST['langdesk_allowed_langs'] ) ) {
-			$submitted = array_map( 'sanitize_key', wp_unslash( $_POST['langdesk_allowed_langs'] ) );
+		// One language per translator. Nothing submitted (e.g. a user who still
+		// has several languages from an earlier version, where no radio is
+		// pre-selected) means "leave the assignment untouched".
+		if ( ! isset( $_POST['langdesk_language'] ) ) {
+			return;
 		}
-		$clean = array_values( array_intersect( $submitted, $valid ) );
+		$submitted = sanitize_key( wp_unslash( $_POST['langdesk_language'] ) );
 
-		if ( empty( $clean ) ) {
+		// Explicit "No restriction".
+		if ( '' === $submitted ) {
 			delete_user_meta( $user_id, self::META_KEY );
-		} else {
-			update_user_meta( $user_id, self::META_KEY, $clean );
+			return;
 		}
+
+		// Strict whitelist. An unknown slug changes nothing (never widens access).
+		if ( ! in_array( $submitted, LangDesk_Polylang::languages(), true ) ) {
+			return;
+		}
+
+		// Stored as a one-element array: the guard and older data share one format.
+		update_user_meta( $user_id, self::META_KEY, [ $submitted ] );
 	}
 }

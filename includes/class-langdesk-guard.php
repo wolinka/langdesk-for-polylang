@@ -20,12 +20,21 @@ defined( 'ABSPATH' ) || exit;
  * default language. The guard must not block that (it would show "you attempted
  * to edit an item that doesn't exist"), so auto-drafts are allowed through and
  * their language is pinned to the translator's own language on creation
- * (lock_new_post_language), after which normal enforcement applies.
+ * (lock_new_post_language, which covers every creation path), after which
+ * normal enforcement applies.
  */
 class LangDesk_Guard {
 
-	/** Meta capabilities that carry a target post ID we must vet. */
-	private const GUARDED_CAPS = [ 'edit_post', 'delete_post', 'publish_post' ];
+	/**
+	 * Meta capabilities that carry a target post ID we must vet.
+	 *
+	 * The *_page names are not aliases we can ignore: WordPress passes the name it
+	 * was asked about to this filter, and core (XML-RPC, the delete-page AJAX
+	 * action) and Polylang (via the page type's cap->edit_post) ask for
+	 * 'edit_page' / 'delete_page' directly. Custom post types with their own
+	 * capability names need no entry: core re-maps those through 'edit_post' etc.
+	 */
+	private const GUARDED_CAPS = [ 'edit_post', 'delete_post', 'publish_post', 'edit_page', 'delete_page' ];
 
 	public function register(): void {
 		add_filter( 'map_meta_cap', [ $this, 'map_meta_cap' ], 10, 4 );
@@ -75,21 +84,21 @@ class LangDesk_Guard {
 	}
 
 	/**
-	 * Pin a restricted translator's brand-new post to their own language.
+	 * Pin anything a restricted translator newly creates to their own language.
 	 *
 	 * Runs on wp_insert_post (which fires after Polylang's save_post language
-	 * assignment, so this wins). Only touches a fresh auto-draft on the new-post
-	 * screen whose language is not already one the translator may write.
+	 * assignment, so this wins) for EVERY creation path, not just the editor:
+	 * the REST API, XML-RPC, quick draft and media uploads all end up here, and
+	 * on some of them Polylang would use the default language or a language
+	 * named in the request. Only touches a new item whose language is not one
+	 * the translator may write.
 	 *
 	 * @param int     $post_id Inserted post ID.
 	 * @param WP_Post $post    Inserted post object.
 	 * @param bool    $update  Whether this was an update (vs. a new insert).
 	 */
 	public function lock_new_post_language( int $post_id, WP_Post $post, bool $update ): void {
-		if ( $update || 'auto-draft' !== $post->post_status ) {
-			return;
-		}
-		if ( 'post-new.php' !== ( $GLOBALS['pagenow'] ?? '' ) ) {
+		if ( $update ) {
 			return;
 		}
 		if ( ! LangDesk_Polylang::is_translated_post_type( (string) $post->post_type ) ) {
@@ -106,7 +115,7 @@ class LangDesk_Guard {
 			return;
 		}
 
-		// Already an allowed language (e.g. multi-language translator): leave it.
+		// Already a language the translator may write: leave it.
 		if ( in_array( LangDesk_Polylang::post_language( $post_id ), $allowed, true ) ) {
 			return;
 		}

@@ -2,7 +2,7 @@
 # This file is distributed under the GPL v2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: LangDesk: Translation Roles for Polylang 1.0.0\n"
+"Project-Id-Version: LangDesk: Translation Roles for Polylang 1.1.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/langdesk-for-polylang\n"
 "Language-Team: Wolinka <selam@wolinka.com.tr>\n"
 "MIME-Version: 1.0\n"
@@ -24,12 +24,30 @@ msgstr ""
 msgid "This user can manage the whole site, so LangDesk does not restrict them by language. To enforce a language, give them a role such as Editor, Author or Contributor instead of Administrator."
 msgstr ""
 
-#: includes/class-langdesk-assignment.php:87
-msgid "Allowed languages"
+#. translators: %s is a comma-separated list of language names.
+#: includes/class-langdesk-assignment.php:93
+msgid "Polylang Pro also restricts this user by language (allowed there: %s). Both restrictions apply, so the user can only edit a language that is allowed in both places."
 msgstr ""
 
-#: includes/class-langdesk-assignment.php:101
-msgid "Leave empty for an unrestricted user. When at least one language is selected, this user can only edit content in those languages (site managers are never restricted)."
+#. translators: %s is a comma-separated list of language names.
+#: includes/class-langdesk-assignment.php
+msgid "This user has several languages assigned from an earlier version (%s). They keep working as before until you choose a single language below and save."
+msgstr ""
+
+#: includes/class-langdesk-assignment.php
+msgid "Working language"
+msgstr ""
+
+#: includes/class-langdesk-assignment.php
+msgid "No restriction"
+msgstr ""
+
+#: includes/class-langdesk-assignment.php
+msgid "Choose the one language this user works in. They can then only edit content in that language (site managers are never restricted)."
+msgstr ""
+
+#: includes/class-langdesk-polylang-user.php
+msgid "You are not allowed to create or edit content in this language."
 msgstr ""
 
 #. translators: %s is a language name.
@@ -37,7 +55,3 @@ msgstr ""
 msgid "To translate into %s"
 msgstr ""
 
-#. translators: %s is a language name.
-#: includes/class-langdesk-workspace.php
-msgid "All in %s"
-msgstr ""

@@ -15,7 +15,7 @@ LangDesk, çok dilli bir Polylang sitesini çeviri ekipleri için derli toplu bi
 
 ## 🚀 Özellikler
 
-- **Dil bazlı düzenleme:** Bir kullanıcı yalnızca kendisine atanan dilleri
+- **Dil bazlı düzenleme:** Bir kullanıcı yalnızca kendisine atanan tek dili
   düzenleyebilir. Diğer diller okunabilir kalır ama değiştirilemez.
 - **Yetenek seviyesinde zorlama:** Kısıt `map_meta_cap` üzerinden uygulanır;
   böylece yalnızca klasik düzenleme ekranını değil, blok editör / REST API'yi,
@@ -25,9 +25,9 @@ LangDesk, çok dilli bir Polylang sitesini çeviri ekipleri için derli toplu bi
   izin verilmek yerine reddedilir. Bir erişim kontrolü sızıntısı, hiç olmamasından
   daha kötüdür.
 - **Temiz bir çalışma görünümü:** Kısıtlı çevirmenin yazı listeleri varsayılan
-  olarak kendi diline filtrelenir. "To translate into X" görünümü o çeviri henüz
-  eksik olan kaynak yazıları listeler; "All in {kaynak}" görünümü ise çeviri
-  yapılacak tüm kaynak listesini gösterir.
+  olarak kendi diline filtrelenir. "To translate into X" görünümü, hangi dilde
+  yazılmış olursa olsun o çevirisi henüz eksik olan yazıları listeler (Polylang 3.9+). Kaynak yazıların tamamına Polylang'in kendi
+  dil görünümlerinden tek tıkla ulaşılır.
 - **Rollerinizle uyumlu:** LangDesk yalnızca dile göre kısıtlar. Kullanıcının
   yayınlayabilmesi mi yoksa yalnızca incelemeye gönderebilmesi mi gerektiği,
   mevcut WordPress rolüne bağlı kalır. Site yöneticileri (administrator) hiçbir
@@ -37,7 +37,7 @@ LangDesk, çok dilli bir Polylang sitesini çeviri ekipleri için derli toplu bi
 
 ## ⚙️ Gereksinimler
 
-- WordPress 6.0 veya üzeri
+- WordPress 6.8 veya üzeri
 - PHP 7.4 veya üzeri
 - [Polylang](https://wordpress.org/plugins/polylang/) (ücretsiz), kurulu ve aktif,
   dilleriniz yapılandırılmış olarak
@@ -47,14 +47,14 @@ LangDesk, çok dilli bir Polylang sitesini çeviri ekipleri için derli toplu bi
 1. Polylang'i kurup etkinleştirin ve dillerinizi yapılandırın.
 2. LangDesk'i kurup etkinleştirin.
 3. Bir kullanıcının profilini düzenleyin ve **LangDesk: Translation Languages**
-   altından izin verilen dilleri seçin.
+   altından çalışma dilini seçin.
 
 Çevirmenlere Editor, Author veya Contributor gibi yönetici olmayan bir rol verin.
 LangDesk, siteyi tümüyle yönetebilen kullanıcıları hiçbir zaman kısıtlamaz.
 
 ## 🔧 Nasıl çalışır
 
-Dil atanmamış bir kullanıcı kısıtsızdır. En az bir dil atandığında (ve kullanıcı
+Dil atanmamış bir kullanıcı kısıtsızdır. Bir dil atandığında (ve kullanıcı
 site yöneticisi değilse) kısıtlı çevirmen olur:
 
 - Çeviri yapabilmek için kaynak dahil her dili **okuyabilir**.
@@ -71,7 +71,10 @@ takip yok.
 ## ❓ Sık Sorulan Sorular
 
 **Polylang Pro gerekir mi?**
-Hayır. Hem ücretsiz Polylang hem de Polylang Pro ile çalışır.
+Hayır. Hem ücretsiz Polylang hem de Polylang Pro ile çalışır. Ücretsiz Polylang'de
+LangDesk tek başına yeterlidir: rol editörü eklentisi ya da elle yetki adı yazmak
+gerekmez. Polylang Pro'nun kendi dil yetkileri de kullanılıyorsa iki kısıt birlikte
+uygulanır (daha sıkı olan geçerli olur).
 
 **Çevirmen kaynak içeriği yine de görebilir mi?**
 Evet. Okuma asla engellenmez; yalnızca diğer dilleri yazmak engellenir.

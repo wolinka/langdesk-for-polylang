@@ -6,129 +6,118 @@ defined( 'ABSPATH' ) || exit;
  *
  * Polylang's admin language filter is a single, sticky, per-user setting. So:
  *
- *   - "My content": we force a restricted translator's native list to their own
- *     language, so All / Published always show their content (easy to return to).
- *   - "To translate into X": a TRANSIENT view link that shows the source-language
- *     posts for that session only. It must NOT write Polylang's sticky `lang`
- *     filter (that is exactly what got it stuck on the source language before),
- *     so it uses our own query arg and we set the language on the query object
- *     in pre_get_posts (which does not persist).
+ *   - "My content": a restricted translator's native list defaults to their own
+ *     language, whatever Polylang's sticky filter is currently set to.
+ *   - "To translate into X": a view link listing every post, in any language,
+ *     that has no translation in the translator's language yet. It is built on
+ *     Polylang's own "untranslated in" list filter (Polylang 3.9+), so the query
+ *     is a single SQL statement and the link is hidden on older Polylang.
+ *   - An explicit language in the URL (Polylang's own language views) is
+ *     respected for that request: reading is never restricted.
  *
  * Creation of the missing translation is left to Polylang's native "+" column.
  */
 class LangDesk_Workspace {
 
-	/** Our own, non-persisting query arg for the transient "to translate" view. */
-	private const VIEW_ARG = 'langdesk_to_translate';
-
-	/** Transient "all in source language" reference view. */
-	private const ALL_SOURCE_ARG = 'langdesk_all_source';
-
 	public function register(): void {
-		// Late priority so we win over Polylang's own language filtering.
+		// Late priority so we run after Polylang's own language filtering.
 		add_action( 'pre_get_posts', [ $this, 'filter_admin_list' ], 9999 );
+
+		// Polylang filters the list by its own sticky admin language BEFORE
+		// pre_get_posts. If that language differs from the one we want (e.g. the
+		// translator clicked another language once), both filters would apply and
+		// the list would come out empty. So tell Polylang which language this
+		// request is about.
+		LangDesk_Polylang::override_admin_language( [ $this, 'list_language' ] );
+
 		add_action( 'current_screen', [ $this, 'maybe_add_view_links' ] );
 	}
 
 	/**
-	 * Decide the language of a restricted translator's admin post list.
+	 * The language a restricted translator's post list should show in THIS
+	 * request:
 	 *
-	 * Avoids get_current_screen() (not reliable this early); reads the query's own
-	 * post_type and the global pagenow instead.
+	 *   - a language slug: show that language;
+	 *   - LangDesk_Polylang::ALL_LANGUAGES: show every language;
+	 *   - '': LangDesk has no say (not a list screen, unrestricted user,
+	 *     untranslated post type, or an explicit Polylang language choice).
+	 *
+	 * Single source of truth for both the Polylang admin-language override and
+	 * our own pre_get_posts filter, so the two can never disagree.
+	 *
+	 * Avoids get_current_screen() (not available this early); reads the request
+	 * and the global pagenow instead.
 	 */
-	public function filter_admin_list( WP_Query $query ): void {
-		if ( ! is_admin() || ! $query->is_main_query() ) {
-			return;
-		}
-		if ( 'edit.php' !== ( $GLOBALS['pagenow'] ?? '' ) ) {
-			return;
+	public function list_language(): string {
+		if ( ! is_admin() || 'edit.php' !== ( $GLOBALS['pagenow'] ?? '' ) ) {
+			return '';
 		}
 
-		$post_type = (string) $query->get( 'post_type' );
-		if ( '' === $post_type ) {
-			$post_type = 'post';
+		// An explicit language in the URL (Polylang's own language views and
+		// filter) is a deliberate choice to look at another language. Reading is
+		// never restricted, so we step aside for that request.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list view switch, no state change.
+		if ( isset( $_GET['lang'] ) ) {
+			return '';
 		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only.
+		$post_type = isset( $_GET['post_type'] ) ? sanitize_key( wp_unslash( $_GET['post_type'] ) ) : 'post';
 		if ( ! LangDesk_Polylang::is_translated_post_type( $post_type ) ) {
-			return;
+			return '';
 		}
 
 		$user_id = get_current_user_id();
 		if ( ! LangDesk_Assignment::is_restricted( $user_id ) ) {
-			return;
+			return '';
 		}
 
+		// "Untranslated in X" (our "To translate" link, or Polylang's dropdown):
+		// the posts to translate can be written in any language, so the list must
+		// not be narrowed to one.
+		if ( '' !== $this->untranslated_target() ) {
+			return LangDesk_Polylang::ALL_LANGUAGES;
+		}
+
+		// Default "my content" view: the translator's own language. Users who
+		// still hold several languages from before 1.1.0 are left unfiltered.
 		$langs = LangDesk_Assignment::get_user_languages( $user_id );
+		return 1 === count( $langs ) ? $langs[0] : '';
+	}
 
-		// Transient "to translate" view: show the source language for this request
-		// only (set on the query, so Polylang's sticky filter is untouched), and
-		// list ONLY the source posts that still lack the target translation.
+	/** Language slug of the "untranslated in" filter in this request, or ''. */
+	private function untranslated_target(): string {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list view switch, no state change.
-		if ( isset( $_GET[ self::VIEW_ARG ] ) ) {
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only.
-			$target = sanitize_key( wp_unslash( $_GET[ self::VIEW_ARG ] ) );
-			$source = LangDesk_Polylang::default_language();
+		if ( empty( $_GET[ LangDesk_Polylang::UNTRANSLATED_ARG ] ) ) {
+			return '';
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only.
+		return sanitize_key( wp_unslash( $_GET[ LangDesk_Polylang::UNTRANSLATED_ARG ] ) );
+	}
 
-			// Valid, distinct target that this user is actually allowed to write.
-			if ( '' === $source || $target === $source || ! in_array( $target, $langs, true ) ) {
-				return;
-			}
-
-			$query->set( 'lang', $source );
-
-			// Exclude source posts that already have a $target translation.
-			$excluded = $this->translated_source_ids( $source, $target, [ $post_type ] );
-			if ( ! empty( $excluded ) ) {
-				$existing = (array) $query->get( 'post__not_in' );
-				$query->set( 'post__not_in', array_values( array_unique( array_merge( $existing, $excluded ) ) ) );
-			}
+	/** Pin the main admin list query to the translator's own language. */
+	public function filter_admin_list( WP_Query $query ): void {
+		if ( ! $query->is_main_query() ) {
 			return;
 		}
 
-		// Transient "all in source language" reference view: full source list, no
-		// missing-only filter. Reading is always allowed, so no target check.
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list view switch, no state change.
-		if ( isset( $_GET[ self::ALL_SOURCE_ARG ] ) ) {
-			$source = LangDesk_Polylang::default_language();
-			if ( '' !== $source ) {
-				$query->set( 'lang', $source );
-			}
+		$lang = $this->list_language();
+		if ( '' === $lang || LangDesk_Polylang::ALL_LANGUAGES === $lang ) {
 			return;
 		}
 
-		// Default "my content" view: pin the list to the translator's own language
-		// so their content is always one click away. Single-language only; a
-		// multi-language translator keeps seeing all of theirs.
-		if ( 1 === count( $langs ) ) {
-			$query->set( 'lang', $langs[0] );
-		}
+		$query->set( 'lang', $lang );
 	}
 
 	/**
-	 * Source-language post IDs that ALREADY have a translation in $target, so the
-	 * "to translate" view can exclude them. Derived from the target posts' own
-	 * source translations (only translated items are iterated, not all posts).
-	 *
-	 * @param string[] $types
-	 * @return int[]
-	 */
-	private function translated_source_ids( string $source, string $target, array $types ): array {
-		$excluded = [];
-		foreach ( LangDesk_Polylang::post_ids_in_language( $target, $types ) as $target_id ) {
-			$src = LangDesk_Polylang::translation_in( $target_id, $source );
-			if ( $src ) {
-				$excluded[] = $src;
-			}
-		}
-		return $excluded;
-	}
-
-	/**
-	 * Add "To translate into X" links to the views row of a translated post type's
-	 * list, for restricted translators. The link uses our own arg, never `lang`,
-	 * so it cannot get stuck in Polylang's sticky filter.
+	 * Add the "To translate into X" link to the views row of a translated post
+	 * type's list, for restricted translators.
 	 */
 	public function maybe_add_view_links( WP_Screen $screen ): void {
 		if ( 'edit' !== $screen->base ) {
+			return;
+		}
+		if ( ! LangDesk_Polylang::supports_untranslated_filter() ) {
 			return;
 		}
 		if ( ! LangDesk_Polylang::is_translated_post_type( (string) $screen->post_type ) ) {
@@ -137,56 +126,72 @@ class LangDesk_Workspace {
 		if ( ! LangDesk_Assignment::is_restricted( get_current_user_id() ) ) {
 			return;
 		}
-		add_filter( "views_{$screen->id}", [ $this, 'add_view_links' ] );
+		// After Polylang has added its own language views (default priority).
+		add_filter( "views_{$screen->id}", [ $this, 'add_view_links' ], 20 );
+
+		// In the "to translate" view the target language's column carries the "+"
+		// that starts the translation. Polylang hides the column of its sticky
+		// filter language, which is often that very language: bring it back.
+		if ( '' !== $this->untranslated_target() ) {
+			add_filter( 'hidden_columns', [ $this, 'show_target_column' ], 20 );
+		}
+	}
+
+	/**
+	 * @param string[] $hidden
+	 * @return string[]
+	 */
+	public function show_target_column( $hidden ) {
+		if ( ! is_array( $hidden ) ) {
+			return $hidden;
+		}
+		$column = LangDesk_Polylang::language_column_id( $this->untranslated_target() );
+		return array_values( array_diff( $hidden, [ $column ] ) );
+	}
+
+	/**
+	 * Drop the "untranslated in" filter from another view's link.
+	 *
+	 * Polylang builds its language views from the current URL, so from inside the
+	 * "to translate" view they would carry the filter along: "English" would mean
+	 * "English posts not translated into English", i.e. an empty list.
+	 */
+	private function without_untranslated_filter( string $view_html ): string {
+		return (string) preg_replace_callback(
+			'/href=(["\'])(.*?)\1/',
+			static function ( array $m ): string {
+				$url = remove_query_arg( LangDesk_Polylang::UNTRANSLATED_ARG, wp_specialchars_decode( $m[2] ) );
+				return 'href=' . $m[1] . esc_url( $url ) . $m[1];
+			},
+			$view_html
+		);
 	}
 
 	/**
 	 * @param array<string,string> $views
 	 * @return array<string,string>
 	 */
-	public function add_view_links( array $views ): array {
+	public function add_view_links( $views ) {
 		$screen = get_current_screen();
-		if ( ! $screen ) {
+		if ( ! $screen || ! is_array( $views ) ) {
 			return $views;
 		}
 
-		$source  = LangDesk_Polylang::default_language();
-		$targets = LangDesk_Assignment::get_user_languages( get_current_user_id() );
+		$active = $this->untranslated_target();
 
-		// "All in {source}" reference view first (full source-language list).
-		if ( '' !== $source ) {
-			$all_url = add_query_arg(
-				[
-					'post_type'          => $screen->post_type,
-					self::ALL_SOURCE_ARG => 1,
-				],
-				admin_url( 'edit.php' )
-			);
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only active-state check.
-			$all_class = isset( $_GET[ self::ALL_SOURCE_ARG ] ) ? ' class="current"' : '';
-			$all_label = sprintf(
-				/* translators: %s is a language name. */
-				esc_html__( 'All in %s', 'langdesk-for-polylang' ),
-				esc_html( LangDesk_Polylang::language_name( $source ) )
-			);
-			$views['langdesk_all_source'] = '<a href="' . esc_url( $all_url ) . '"' . $all_class . '>' . $all_label . '</a>';
+		if ( '' !== $active ) {
+			foreach ( $views as $key => $html ) {
+				if ( is_string( $html ) ) {
+					$views[ $key ] = $this->without_untranslated_filter( $html );
+				}
+			}
 		}
 
-		// Then "To translate into X" per target language.
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only active-state check.
-		$active = isset( $_GET[ self::VIEW_ARG ] );
-
-		foreach ( $targets as $lang ) {
-			// A translator of the source language has no separate "to translate"
-			// view (their own language is the source).
-			if ( $lang === $source || '' === $source ) {
-				continue;
-			}
-
+		foreach ( LangDesk_Assignment::get_user_languages( get_current_user_id() ) as $lang ) {
 			$url = add_query_arg(
 				[
-					'post_type'    => $screen->post_type,
-					self::VIEW_ARG => $lang,
+					'post_type'                         => $screen->post_type,
+					LangDesk_Polylang::UNTRANSLATED_ARG => $lang,
 				],
 				admin_url( 'edit.php' )
 			);
@@ -197,8 +202,16 @@ class LangDesk_Workspace {
 				esc_html( LangDesk_Polylang::language_name( $lang ) )
 			);
 
-			$class = $active ? ' class="current"' : '';
-			$views[ 'langdesk_' . $lang ] = '<a href="' . esc_url( $url ) . '"' . $class . '>' . $label . '</a>';
+			$count = LangDesk_Polylang::count_untranslated( $lang, (string) $screen->post_type );
+			$class = ( $active === $lang ) ? ' class="current" aria-current="page"' : '';
+
+			$views[ 'langdesk_' . $lang ] = sprintf(
+				'<a href="%s"%s>%s <span class="count">(%s)</span></a>',
+				esc_url( $url ),
+				$class,
+				$label,
+				esc_html( number_format_i18n( $count ) )
+			);
 		}
 
 		return $views;

@@ -43,7 +43,6 @@ final class LangDesk {
 		( new LangDesk_Guard() )->register();
 
 		if ( is_admin() ) {
-			require_once LANGDESK_DIR . 'includes/class-langdesk-assignment.php';
 			require_once LANGDESK_DIR . 'includes/class-langdesk-workspace.php';
 
 			( new LangDesk_Assignment() )->register();
