@@ -81,6 +81,10 @@ Yes. Reading is never blocked; only writing other languages is.
 LangDesk never restricts site managers (administrators / `manage_options`). Give
 the translator a role such as Editor, Author or Contributor.
 
+**Are media files restricted by language too?**
+Only when Polylang translates media (Languages > Settings > Media). With that
+setting off, media files have no language and the usual WordPress role rules apply.
+
 ## Contributing
 
 This repository mirrors the distributed plugin, so changes pushed directly here

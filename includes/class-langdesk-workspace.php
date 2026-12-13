@@ -30,6 +30,10 @@ class LangDesk_Workspace {
 		// request is about.
 		LangDesk_Polylang::override_admin_language( [ $this, 'list_language' ] );
 
+		// A translator's pre-selected language is always their own, not whatever
+		// Polylang's sticky filter was last set to.
+		LangDesk_Polylang::override_preferred_language( [ $this, 'preferred_language' ] );
+
 		add_action( 'current_screen', [ $this, 'maybe_add_view_links' ] );
 	}
 
@@ -49,7 +53,15 @@ class LangDesk_Workspace {
 	 * and the global pagenow instead.
 	 */
 	public function list_language(): string {
-		if ( ! is_admin() || 'edit.php' !== ( $GLOBALS['pagenow'] ?? '' ) ) {
+		if ( ! is_admin() ) {
+			return '';
+		}
+
+		$pagenow = $GLOBALS['pagenow'] ?? '';
+		if ( 'edit-tags.php' === $pagenow ) {
+			return $this->term_list_language();
+		}
+		if ( 'edit.php' !== $pagenow ) {
 			return '';
 		}
 
@@ -81,6 +93,44 @@ class LangDesk_Workspace {
 
 		// Default "my content" view: the translator's own language. Users who
 		// still hold several languages from before 1.1.0 are left unfiltered.
+		$langs = LangDesk_Assignment::get_user_languages( $user_id );
+		return 1 === count( $langs ) ? $langs[0] : '';
+	}
+
+	/** A restricted translator's own language, or '' for everyone else. */
+	public function preferred_language(): string {
+		$user_id = get_current_user_id();
+		if ( ! LangDesk_Assignment::is_restricted( $user_id ) ) {
+			return '';
+		}
+		$langs = LangDesk_Assignment::get_user_languages( $user_id );
+		return (string) reset( $langs );
+	}
+
+	/**
+	 * Same idea for the category / tag list: default it to the translator's own
+	 * language, so the terms they can edit (and the "add new" form) are in their
+	 * language whatever Polylang's sticky filter says.
+	 */
+	private function term_list_language(): string {
+		// Explicit language choice, or Polylang is already told which language the
+		// request is about (editing a term, or creating a term translation).
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list view switch, no state change.
+		if ( isset( $_GET['lang'] ) || isset( $_GET['tag_ID'] ) || isset( $_GET['new_lang'] ) ) {
+			return '';
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only.
+		$taxonomy = isset( $_GET['taxonomy'] ) ? sanitize_key( wp_unslash( $_GET['taxonomy'] ) ) : 'post_tag';
+		if ( ! LangDesk_Polylang::is_translated_taxonomy( $taxonomy ) ) {
+			return '';
+		}
+
+		$user_id = get_current_user_id();
+		if ( ! LangDesk_Assignment::is_restricted( $user_id ) ) {
+			return '';
+		}
+
 		$langs = LangDesk_Assignment::get_user_languages( $user_id );
 		return 1 === count( $langs ) ? $langs[0] : '';
 	}

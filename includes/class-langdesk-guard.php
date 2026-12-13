@@ -36,9 +36,19 @@ class LangDesk_Guard {
 	 */
 	private const GUARDED_CAPS = [ 'edit_post', 'delete_post', 'publish_post', 'edit_page', 'delete_page' ];
 
+	/**
+	 * Term meta capabilities (categories, tags, translated custom taxonomies).
+	 * 'assign_term' is deliberately absent: attaching terms to a post is governed
+	 * by the post guard, and Polylang keeps a post's terms in the post's language.
+	 */
+	private const GUARDED_TERM_CAPS = [ 'edit_term', 'delete_term' ];
+
 	public function register(): void {
 		add_filter( 'map_meta_cap', [ $this, 'map_meta_cap' ], 10, 4 );
 		add_action( 'wp_insert_post', [ $this, 'lock_new_post_language' ], 10, 3 );
+		// 'created_term' fires after 'create_term', where Polylang assigns the
+		// new term's language (priorities 900/999), so this wins.
+		add_action( 'created_term', [ $this, 'lock_new_term_language' ], 10, 3 );
 	}
 
 	/**
@@ -49,6 +59,9 @@ class LangDesk_Guard {
 	 * @return string[]
 	 */
 	public function map_meta_cap( array $caps, string $cap, int $user_id, array $args ): array {
+		if ( in_array( $cap, self::GUARDED_TERM_CAPS, true ) ) {
+			return $this->map_term_cap( $caps, $user_id, $args );
+		}
 		if ( ! in_array( $cap, self::GUARDED_CAPS, true ) || empty( $args[0] ) ) {
 			return $caps;
 		}
@@ -81,6 +94,66 @@ class LangDesk_Guard {
 		}
 
 		return $caps;
+	}
+
+	/**
+	 * Same rule for terms: a restricted translator may only edit or delete a
+	 * category / tag / translated custom-taxonomy term in their own language.
+	 * Fail-closed on an unknown term language, like posts.
+	 *
+	 * @param string[] $caps
+	 * @param array    $args $args[0] is the term ID.
+	 * @return string[]
+	 */
+	private function map_term_cap( array $caps, int $user_id, array $args ): array {
+		if ( empty( $args[0] ) || ! LangDesk_Assignment::is_restricted( $user_id ) ) {
+			return $caps;
+		}
+
+		$term = get_term( (int) $args[0] );
+		// Missing term: core already denies; nothing for us to decide.
+		if ( ! $term instanceof WP_Term ) {
+			return $caps;
+		}
+		if ( ! LangDesk_Polylang::is_translated_taxonomy( (string) $term->taxonomy ) ) {
+			return $caps;
+		}
+
+		$term_lang = LangDesk_Polylang::term_language( (int) $term->term_id );
+		if ( '' === $term_lang || ! in_array( $term_lang, LangDesk_Assignment::get_user_languages( $user_id ), true ) ) {
+			return [ 'do_not_allow' ];
+		}
+
+		return $caps;
+	}
+
+	/**
+	 * Pin a term a restricted translator newly creates to their own language,
+	 * whatever route created it (admin form, quick add in the editor, REST).
+	 *
+	 * @param int    $term_id  New term ID.
+	 * @param int    $tt_id    Term taxonomy ID (unused).
+	 * @param string $taxonomy Taxonomy slug.
+	 */
+	public function lock_new_term_language( $term_id, $tt_id, $taxonomy ): void {
+		if ( ! LangDesk_Polylang::is_translated_taxonomy( (string) $taxonomy ) ) {
+			return;
+		}
+
+		$user_id = get_current_user_id();
+		if ( ! LangDesk_Assignment::is_restricted( $user_id ) ) {
+			return;
+		}
+
+		$allowed = LangDesk_Assignment::get_user_languages( $user_id );
+		if ( empty( $allowed ) ) {
+			return;
+		}
+		if ( in_array( LangDesk_Polylang::term_language( (int) $term_id ), $allowed, true ) ) {
+			return;
+		}
+
+		LangDesk_Polylang::set_term_language( (int) $term_id, $allowed[0] );
 	}
 
 	/**

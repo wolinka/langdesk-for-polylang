@@ -83,6 +83,10 @@ Evet. Okuma asla engellenmez; yalnızca diğer dilleri yazmak engellenir.
 LangDesk site yöneticilerini (administrator / `manage_options`) hiçbir zaman
 kısıtlamaz. Çevirmene Editor, Author veya Contributor gibi bir rol verin.
 
+**Medya dosyaları da dile göre kısıtlanır mı?**
+Yalnızca Polylang medyayı çeviriyorsa (Languages > Settings > Media). Bu ayar
+kapalıyken medya dosyalarının dili olmaz ve WordPress'in olağan rol kuralları geçerlidir.
+
 ## 📄 Lisans
 
 GPLv2 veya üzeri, [GNU GPL v2](https://www.gnu.org/licenses/gpl-2.0.html).

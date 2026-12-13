@@ -3,7 +3,7 @@
  * Plugin Name:       LangDesk: Translation Roles for Polylang
  * Plugin URI:        https://github.com/wolinka/langdesk-for-polylang
  * Description:       Give each editor one language so every translator works only in their own language, with a clean per-language view. Built for Polylang.
- * Version:           1.1.0
+ * Version:           1.2.0
  * Requires at least: 6.8
  * Requires PHP:      7.4
  * Requires Plugins:  polylang
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'LANGDESK_VERSION', '1.1.0' );
+define( 'LANGDESK_VERSION', '1.2.0' );
 define( 'LANGDESK_FILE', __FILE__ );
 define( 'LANGDESK_DIR', plugin_dir_path( __FILE__ ) );
 define( 'LANGDESK_URL', plugin_dir_url( __FILE__ ) );

@@ -83,6 +83,8 @@ final class LangDesk_Polylang {
 
 	private const CREATOR_INTERFACE_SHAPE = 'get(WP_User $user):WP_Syntex\\Polylang\\Capabilities\\User\\User_Interface';
 
+	private const PROXY_INTERFACE_SHAPE = 'filter(array $languages):array|key():string';
+
 	/**
 	 * Make Polylang itself enforce the LangDesk assignment (Polylang 3.8+).
 	 *
@@ -130,9 +132,44 @@ final class LangDesk_Polylang {
 
 			require_once LANGDESK_DIR . 'includes/class-langdesk-polylang-user.php';
 			$capabilities::set_user_creator( new LangDesk_Polylang_User_Creator( $inner ) );
+
+			// Once Polylang's model exists, also narrow the language choices it
+			// offers (see register_language_filter).
+			add_action( 'pll_init', [ self::class, 'register_language_filter' ] );
 			return true;
 		} catch ( Throwable $e ) {
 			return false;
+		}
+	}
+
+	/**
+	 * Narrow the languages Polylang offers a user (language boxes, "add category"
+	 * form, quick edit, media) to those they may translate into. Without this a
+	 * translator can pick a foreign language and is only refused on save.
+	 *
+	 * Same best-effort contract as integrate_capabilities(): internal Polylang
+	 * API, used only if present and unchanged; otherwise nothing happens and
+	 * the refusal on save still protects the content.
+	 *
+	 * @param object $polylang Polylang's main object, passed by the pll_init action.
+	 */
+	public static function register_language_filter( $polylang ): void {
+		$proxy_interface = 'WP_Syntex\\Polylang\\Model\\Languages_Proxy_Interface';
+
+		try {
+			if ( ! interface_exists( $proxy_interface )
+				|| self::PROXY_INTERFACE_SHAPE !== self::interface_shape( $proxy_interface ) ) {
+				return;
+			}
+			if ( ! is_object( $polylang ) || ! isset( $polylang->model->languages )
+				|| ! is_callable( [ $polylang->model->languages, 'register_proxy' ] ) ) {
+				return;
+			}
+
+			require_once LANGDESK_DIR . 'includes/class-langdesk-polylang-languages.php';
+			$polylang->model->languages->register_proxy( new LangDesk_Polylang_Translator_Languages() );
+		} catch ( Throwable $e ) {
+			return;
 		}
 	}
 
@@ -238,6 +275,57 @@ final class LangDesk_Polylang {
 			10,
 			2
 		);
+	}
+
+	/**
+	 * Let a callback decide Polylang's admin "preferred language": the language
+	 * Polylang pre-selects in its language boxes and gives to new content. The
+	 * resolver returns a language slug, or '' to leave Polylang's choice alone.
+	 * Uses Polylang's documented `pll_admin_preferred_language` filter.
+	 *
+	 * REQUIRED alongside register_language_filter(): Polylang's dropdown assumes
+	 * its pre-selected language is among the offered ones and fatals otherwise.
+	 *
+	 * @param callable():string $resolver
+	 */
+	public static function override_preferred_language( callable $resolver ): void {
+		add_filter(
+			'pll_admin_preferred_language',
+			static function ( $pref_lang ) use ( $resolver ) {
+				$slug = (string) $resolver();
+				if ( '' === $slug || ! function_exists( 'pll_languages_list' ) ) {
+					return $pref_lang;
+				}
+				$languages = pll_languages_list( [ 'fields' => '' ] );
+				foreach ( is_array( $languages ) ? $languages : [] as $language ) {
+					if ( is_object( $language ) && isset( $language->slug ) && $slug === $language->slug ) {
+						return $language;
+					}
+				}
+				return $pref_lang;
+			}
+		);
+	}
+
+	/** Is this taxonomy managed (translatable) by Polylang? */
+	public static function is_translated_taxonomy( string $taxonomy ): bool {
+		return function_exists( 'pll_is_translated_taxonomy' ) && (bool) pll_is_translated_taxonomy( $taxonomy );
+	}
+
+	/** Language slug of a term, or '' when it has none / cannot be determined. */
+	public static function term_language( int $term_id ): string {
+		if ( ! function_exists( 'pll_get_term_language' ) ) {
+			return '';
+		}
+		$lang = pll_get_term_language( $term_id, 'slug' );
+		return is_string( $lang ) ? $lang : '';
+	}
+
+	/** Assign a language to a term. */
+	public static function set_term_language( int $term_id, string $lang ): void {
+		if ( function_exists( 'pll_set_term_language' ) ) {
+			pll_set_term_language( $term_id, $lang );
+		}
 	}
 
 	/** Assign a language to a post. */
